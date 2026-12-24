@@ -20,14 +20,17 @@ class ScheduleController extends Controller
         ]);
 
         $schedules = Schedule::query()
+            ->select('schedules.*')
+            ->join('bookings as schedule_bookings', 'schedule_bookings.id', '=', 'schedules.booking_id')
             ->with('booking.room')
-            ->whereHas('booking', fn ($query) => $query
-                ->where('status', Booking::STATUS_APPROVED)
-                ->when($filters['date'] ?? null, fn ($bookings, $date) => $bookings->whereDate('meeting_date', $date))
-                ->when($filters['room_id'] ?? null, fn ($bookings, $roomId) => $bookings->where('room_id', $roomId)))
-            ->get()
-            ->sortBy(fn (Schedule $schedule) => $schedule->booking->meeting_date->format('Y-m-d').' '.$schedule->booking->start_time)
-            ->values();
+            ->where('schedule_bookings.status', Booking::STATUS_APPROVED)
+            ->when($filters['date'] ?? null, fn ($query, $date) => $query->whereDate('schedule_bookings.meeting_date', $date))
+            ->when($filters['room_id'] ?? null, fn ($query, $roomId) => $query->where('schedule_bookings.room_id', $roomId))
+            ->orderBy('schedule_bookings.meeting_date')
+            ->orderBy('schedule_bookings.start_time')
+            ->orderBy('schedules.id')
+            ->paginate(5)
+            ->withQueryString();
 
         return view('meeting-ui.petugas.jadwal.kalender', [
             'role' => 'user',
@@ -46,14 +49,17 @@ class ScheduleController extends Controller
         ]);
 
         $schedules = Schedule::query()
+            ->select('schedules.*')
+            ->join('bookings as schedule_bookings', 'schedule_bookings.id', '=', 'schedules.booking_id')
             ->with('booking.room')
-            ->whereHas('booking', fn ($query) => $query
-                ->where('status', Booking::STATUS_APPROVED)
-                ->when($filters['date'] ?? null, fn ($bookings, $date) => $bookings->whereDate('meeting_date', $date))
-                ->when($filters['room_id'] ?? null, fn ($bookings, $roomId) => $bookings->where('room_id', $roomId)))
-            ->get()
-            ->sortBy(fn (Schedule $schedule) => $schedule->booking->meeting_date->format('Y-m-d').' '.$schedule->booking->start_time)
-            ->values();
+            ->where('schedule_bookings.status', Booking::STATUS_APPROVED)
+            ->when($filters['date'] ?? null, fn ($query, $date) => $query->whereDate('schedule_bookings.meeting_date', $date))
+            ->when($filters['room_id'] ?? null, fn ($query, $roomId) => $query->where('schedule_bookings.room_id', $roomId))
+            ->orderBy('schedule_bookings.meeting_date')
+            ->orderBy('schedule_bookings.start_time')
+            ->orderBy('schedules.id')
+            ->paginate(5)
+            ->withQueryString();
 
         return view('meeting-ui.admin.schedules.index', [
             'role' => 'admin',

@@ -3,13 +3,20 @@
 use App\Http\Controllers\AdminBookingController;
 use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\UserBookingController;
 use App\Http\Controllers\UserDashboardController;
 use Illuminate\Support\Facades\Route;
 
-Route::redirect('/meeting-ui', '/meeting-ui/user/login')->name('meeting-ui');
+Route::redirect('/meeting-ui', '/meeting-ui/login')->name('meeting-ui');
+
+Route::get('/meeting-ui/login', [AuthenticatedSessionController::class, 'createLogin'])
+    ->name('meeting-ui.login');
+Route::post('/meeting-ui/login', [AuthenticatedSessionController::class, 'storeLogin'])
+    ->middleware('throttle:login')
+    ->name('meeting-ui.login.store');
 
 Route::get('/meeting-ui/admin/login', [AuthenticatedSessionController::class, 'createAdmin'])
     ->name('meeting-ui.admin.login');
@@ -21,6 +28,11 @@ Route::get('/meeting-ui/user/login', [AuthenticatedSessionController::class, 'cr
 Route::post('/meeting-ui/user/login', [AuthenticatedSessionController::class, 'storeUser'])
     ->middleware('throttle:login')
     ->name('meeting-ui.user.login.store');
+Route::get('/meeting-ui/user/register', [RegisteredUserController::class, 'create'])
+    ->name('meeting-ui.user.register');
+Route::post('/meeting-ui/user/register', [RegisteredUserController::class, 'store'])
+    ->middleware('throttle:6,1')
+    ->name('meeting-ui.user.register.store');
 
 Route::middleware('auth')->group(function () {
     Route::post('/meeting-ui/logout', [AuthenticatedSessionController::class, 'destroy'])

@@ -68,6 +68,52 @@ document.addEventListener('DOMContentLoaded', () => {
         setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
     });
 
+    const clientPaginatedTables = [...document.querySelectorAll('table[data-client-pagination]')].map((table) => {
+        const getRows = () => [...table.tBodies[0].rows];
+        const pageSize = Number(table.dataset.pageSize) || 5;
+        const pagination = document.createElement('nav');
+        const controls = document.createElement('div');
+        let currentPage = 1;
+
+        pagination.className = 'table-pagination';
+        pagination.setAttribute('aria-label', 'Navigasi halaman tabel');
+        controls.className = 'table-pagination-controls';
+        pagination.append(controls);
+        table.closest('.table-wrap')?.insertAdjacentElement('afterend', pagination);
+
+        const render = () => {
+            const rows = getRows();
+            const matchingRows = rows.filter((row) => row.dataset.matchesFilter !== 'false');
+            const pageCount = Math.max(1, Math.ceil(matchingRows.length / pageSize));
+            currentPage = Math.min(currentPage, pageCount);
+            const firstVisibleIndex = (currentPage - 1) * pageSize;
+            const visibleRows = new Set(matchingRows.slice(firstVisibleIndex, firstVisibleIndex + pageSize));
+
+            rows.forEach((row) => {
+                row.hidden = !visibleRows.has(row);
+            });
+
+            controls.replaceChildren();
+            for (let page = 1; page <= pageCount; page += 1) {
+                const pageButton = document.createElement('button');
+                pageButton.type = 'button';
+                pageButton.textContent = String(page);
+                pageButton.setAttribute('aria-label', `Halaman ${page}`);
+                if (page === currentPage) {
+                    pageButton.className = 'is-current';
+                    pageButton.setAttribute('aria-current', 'page');
+                }
+                pageButton.addEventListener('click', () => {
+                    currentPage = page;
+                    render();
+                });
+                controls.append(pageButton);
+            }
+        };
+
+        return { setPage: (page) => { currentPage = page; }, render };
+    });
+
     const filterRows = () => {
         const query = document.querySelector('[data-search]')?.value.trim().toLowerCase() || '';
         const status = document.querySelector('[data-filter-status]')?.value.toLowerCase() || '';
@@ -75,13 +121,19 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('[data-filter-row]').forEach((row) => {
             const matchesQuery = row.textContent.toLowerCase().includes(query);
             const matchesStatus = !status || row.dataset.status === status;
-            row.style.display = matchesQuery && matchesStatus ? '' : 'none';
+            row.dataset.matchesFilter = String(matchesQuery && matchesStatus);
+        });
+
+        clientPaginatedTables.forEach((table) => {
+            table.setPage(1);
+            table.render();
         });
     };
 
     document.querySelectorAll('[data-search], [data-filter-status]').forEach((control) => {
         control.addEventListener(control.matches('[data-search]') ? 'input' : 'change', filterRows);
     });
+    filterRows();
 
     const showToast = (message) => {
         if (!toast) {
@@ -104,33 +156,48 @@ document.addEventListener('DOMContentLoaded', () => {
     const roomDialogEyebrow = roomDialog?.querySelector('[data-room-eyebrow]');
     let roomDialogTrigger;
 
-    const openRoomDialog = (trigger) => {
+    const openRoomDialog = (trigger, restoreValues = false) => {
         if (!roomDialog || !roomForm || !roomDialogTitle) return;
 
         const mode = trigger.dataset.roomModal;
         const room = trigger.dataset;
-        roomDialogTrigger = trigger;
-        roomForm.reset();
-        roomForm.elements.namedItem('name').value = room.roomName || '';
-        roomForm.elements.namedItem('capacity').value = room.roomCapacity || '';
-        roomForm.elements.namedItem('status').value = room.roomStatus || '';
-        roomForm.elements.namedItem('facilities').value = room.roomFacilities || '';
-
+        const isEdit = mode === 'edit';
         const isDetail = mode === 'detail';
+        roomDialogTrigger = trigger;
+        if (!restoreValues) {
+            roomForm.reset();
+            roomForm.elements.namedItem('name').value = room.roomName || '';
+            roomForm.elements.namedItem('capacity').value = room.roomCapacity || '';
+            roomForm.elements.namedItem('location').value = room.roomLocation || '';
+            roomForm.elements.namedItem('is_active').value = room.roomStatus || '1';
+            roomForm.elements.namedItem('facilities').value = room.roomFacilities || '';
+            roomForm.elements.namedItem('description').value = room.roomDescription || '';
+        }
+        roomForm.elements.namedItem('room_id').value = room.roomId || '';
+        roomForm.querySelector('[data-room-method]').disabled = !isEdit;
+        if (mode === 'create') {
+            roomForm.action = room.roomStoreUrl;
+        } else if (isEdit) {
+            roomForm.action = room.roomUpdateUrl;
+        }
+
         roomDialogTitle.textContent = isDetail ? room.roomName : `${mode === 'edit' ? 'Edit' : 'Tambah'} Ruangan`;
-        roomDialogEyebrow.textContent = isDetail ? 'Informasi ruangan' : 'Mode demo · perubahan tidak disimpan ke server';
+        roomDialogEyebrow.textContent = isDetail ? 'Informasi ruangan' : 'Lengkapi informasi ruangan';
         roomFormFields.hidden = isDetail;
         roomDetails.hidden = !isDetail;
         roomFormActions.hidden = isDetail;
         roomDetailActions.hidden = !isDetail;
+        roomDialog.querySelector('[data-room-submit]').textContent = isEdit ? 'Simpan Perubahan' : 'Simpan Ruangan';
 
         if (isDetail) {
             roomDialog.querySelector('[data-room-detail-name]').textContent = room.roomName || '';
             roomDialog.querySelector('[data-room-detail-capacity]').textContent = `${room.roomCapacity || ''} orang`;
-            roomDialog.querySelector('[data-room-detail-facilities]').textContent = room.roomFacilities || '';
+            roomDialog.querySelector('[data-room-detail-location]').textContent = room.roomLocation || '—';
+            roomDialog.querySelector('[data-room-detail-facilities]').textContent = room.roomFacilities || '—';
+            roomDialog.querySelector('[data-room-detail-description]').textContent = room.roomDescription || '—';
             const status = roomDialog.querySelector('[data-room-detail-status]');
             status.textContent = room.roomStatus || '';
-            status.className = `status ${room.roomStatus === 'Tersedia' ? 'approved' : 'repair'}`;
+            status.className = `status ${room.roomStatus === 'Aktif' ? 'approved' : 'rejected'}`;
         }
 
         if (!roomDialog.open) roomDialog.showModal();
@@ -154,13 +221,134 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     roomForm?.addEventListener('submit', (event) => {
-        event.preventDefault();
-        if (!roomForm.reportValidity()) return;
-
-        roomDialog.close();
-        showToast('Form ruangan berhasil divalidasi. Data hanya simulasi dan belum disimpan.');
+        if (!roomForm.reportValidity()) {
+            event.preventDefault();
+        }
     });
     roomDialog?.addEventListener('close', () => roomDialogTrigger?.focus());
+
+    if (roomDialog?.dataset.roomInitialMode) {
+        const isEdit = roomDialog.dataset.roomInitialMode === 'edit';
+        const initialTrigger = isEdit
+            ? Array.from(document.querySelectorAll('[data-room-modal="edit"]')).find((trigger) => trigger.dataset.roomId === roomDialog.dataset.roomInitialId)
+            : document.querySelector('[data-room-modal="create"]');
+
+        if (initialTrigger) openRoomDialog(initialTrigger, true);
+    }
+
+    const roomDeactivateDialog = document.querySelector('[data-room-deactivate-dialog]');
+    const roomDeactivateForm = roomDeactivateDialog?.querySelector('[data-room-deactivate-form]');
+    let roomDeactivateTrigger;
+
+    document.addEventListener('click', (event) => {
+        const trigger = event.target.closest('[data-room-deactivate]');
+        if (trigger && roomDeactivateDialog && roomDeactivateForm) {
+            roomDeactivateTrigger = trigger;
+            roomDeactivateForm.action = trigger.dataset.roomDeactivateUrl;
+            roomDeactivateDialog.querySelector('[data-room-deactivate-name]').textContent = trigger.dataset.roomName || '';
+            if (!roomDeactivateDialog.open) roomDeactivateDialog.showModal();
+            roomDeactivateDialog.querySelector('[data-room-deactivate-form] button[type="submit"]').focus();
+            return;
+        }
+
+        if (event.target.closest('[data-room-deactivate-close]') && roomDeactivateDialog?.open) {
+            roomDeactivateDialog.close();
+        }
+    });
+    roomDeactivateDialog?.addEventListener('close', () => roomDeactivateTrigger?.focus());
+
+    const roomInformationDialog = document.querySelector('[data-room-information-dialog]');
+    let roomInformationTrigger;
+
+    document.querySelectorAll('[data-room-detail-open]').forEach((trigger) => {
+        trigger.addEventListener('click', () => {
+            if (!roomInformationDialog) return;
+
+            roomInformationTrigger = trigger;
+            roomInformationDialog.querySelector('[data-room-information-name]').textContent = trigger.dataset.roomName || '';
+            roomInformationDialog.querySelector('[data-room-information-capacity]').textContent = `${trigger.dataset.roomCapacity || ''} orang`;
+            roomInformationDialog.querySelector('[data-room-information-location]').textContent = trigger.dataset.roomLocation || '—';
+            roomInformationDialog.querySelector('[data-room-information-facilities]').textContent = trigger.dataset.roomFacilities || '—';
+            roomInformationDialog.querySelector('[data-room-information-description]').textContent = trigger.dataset.roomDescription || '—';
+
+            const availability = roomInformationDialog.querySelector('[data-room-information-availability]');
+            availability.textContent = trigger.dataset.roomAvailability || '';
+            availability.className = `status ${trigger.dataset.roomStatusClass || 'repair'}`;
+
+            const schedules = JSON.parse(trigger.dataset.roomSchedules);
+            const scheduleList = roomInformationDialog.querySelector('[data-room-schedule-list]');
+            const noSchedules = roomInformationDialog.querySelector('[data-room-schedules-empty]');
+            scheduleList.textContent = '';
+            schedules.forEach((schedule) => {
+                const item = document.createElement('li');
+                item.className = 'room-schedule-item';
+                const agenda = document.createElement('strong');
+                agenda.textContent = schedule.agenda;
+                const dateTime = document.createElement('span');
+                dateTime.textContent = `${schedule.date} · ${schedule.time}`;
+                item.append(agenda, dateTime);
+                scheduleList.append(item);
+            });
+            scheduleList.hidden = schedules.length === 0;
+            noSchedules.hidden = schedules.length > 0;
+            roomInformationDialog.querySelector('[data-room-schedule-all]').href = trigger.dataset.roomScheduleUrl;
+
+            if (!roomInformationDialog.open) roomInformationDialog.showModal();
+            roomInformationDialog.querySelector('[data-room-information-close]').focus();
+        });
+    });
+    roomInformationDialog?.querySelectorAll('[data-room-information-close]').forEach((button) => {
+        button.addEventListener('click', () => roomInformationDialog.close());
+    });
+    roomInformationDialog?.addEventListener('click', (event) => {
+        if (event.target === roomInformationDialog) roomInformationDialog.close();
+    });
+    roomInformationDialog?.addEventListener('close', () => roomInformationTrigger?.focus());
+
+    const bookingRequestDialog = document.querySelector('[data-booking-request-dialog]');
+    const bookingRequestForm = bookingRequestDialog?.querySelector('[data-booking-request-form]');
+    let bookingRequestTrigger;
+
+    const openBookingRequest = (trigger, preserveValues = false) => {
+        if (!bookingRequestDialog || !bookingRequestForm) return;
+
+        bookingRequestTrigger = trigger;
+        if (!preserveValues) {
+            bookingRequestForm.reset();
+            bookingRequestForm.elements.namedItem('room_id').value = trigger?.dataset.bookingRoomId || '';
+            bookingRequestForm.elements.namedItem('meeting_date').value = trigger?.dataset.bookingDate || '';
+            bookingRequestForm.elements.namedItem('start_time').value = trigger?.dataset.bookingStartTime || '';
+            bookingRequestForm.elements.namedItem('end_time').value = trigger?.dataset.bookingEndTime || '';
+        }
+
+        if (!bookingRequestDialog.open) bookingRequestDialog.showModal();
+        bookingRequestForm.elements.namedItem('meeting_name').focus();
+    };
+
+    document.addEventListener('click', (event) => {
+        const trigger = event.target.closest('[data-booking-request-open]');
+        if (trigger) {
+            openBookingRequest(trigger);
+            return;
+        }
+
+        if (event.target.closest('[data-booking-request-close]') && bookingRequestDialog?.open) {
+            bookingRequestDialog.close();
+        }
+    });
+    bookingRequestDialog?.addEventListener('click', (event) => {
+        if (event.target === bookingRequestDialog) bookingRequestDialog.close();
+    });
+    bookingRequestDialog?.addEventListener('close', () => {
+        if (bookingRequestTrigger?.isConnected) {
+            bookingRequestTrigger.focus();
+        } else {
+            document.querySelector('[data-booking-request-open]')?.focus();
+        }
+    });
+    if (bookingRequestDialog?.dataset.bookingRequestOpenOnLoad === 'true') {
+        openBookingRequest(null, true);
+    }
 
     const userDialog = document.querySelector('[data-user-dialog]');
     const userForm = userDialog?.querySelector('[data-user-form]');
@@ -218,13 +406,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const divisionForm = divisionDialog?.querySelector('[data-division-form]');
     const divisionTitle = divisionDialog?.querySelector('[data-division-title]');
     const divisionSubmit = divisionDialog?.querySelector('[data-division-submit]');
+    const divisionTableBody = document.querySelector('.data-table tbody');
+    const divisionRowTemplate = divisionTableBody?.querySelector('[data-filter-row]')?.cloneNode(true);
     let divisionDialogTrigger;
+    let divisionDialogRow;
 
     const openDivisionDialog = (trigger) => {
         if (!divisionDialog || !divisionForm || !divisionTitle) return;
 
         const isEdit = trigger.dataset.divisionModal === 'edit';
         divisionDialogTrigger = trigger;
+        divisionDialogRow = isEdit ? trigger.closest('tr') : null;
         divisionForm.reset();
         divisionForm.dataset.mode = isEdit ? 'edit' : 'create';
         divisionForm.elements.namedItem('name').value = trigger.dataset.divisionName || '';
@@ -253,10 +445,73 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!divisionForm.reportValidity()) return;
 
         const isEdit = divisionForm.dataset.mode === 'edit';
+        const name = divisionForm.elements.namedItem('name').value.trim();
+        const description = divisionForm.elements.namedItem('description').value.trim();
+        const row = divisionDialogRow || divisionRowTemplate?.cloneNode(true);
+
+        if (row) {
+            if (!isEdit) {
+                row.children[0].textContent = String(divisionTableBody.rows.length + 1);
+                row.children[3].textContent = '0 pegawai';
+                row.dataset.filterRow = '';
+                row.style.display = '';
+                divisionTableBody.append(row);
+            }
+
+            row.children[1].querySelector('strong').textContent = name;
+            row.children[2].textContent = description;
+            const editTrigger = row.querySelector('[data-division-modal="edit"]');
+            const deleteTrigger = row.querySelector('[data-division-delete]');
+            editTrigger.dataset.divisionName = name;
+            editTrigger.dataset.divisionDescription = description;
+            editTrigger.setAttribute('aria-label', `Edit ${name}`);
+            deleteTrigger.dataset.divisionName = name;
+            deleteTrigger.setAttribute('aria-label', `Hapus ${name}`);
+            filterRows();
+        }
+
         divisionDialog.close();
-        showToast(`Form ${isEdit ? 'edit' : 'tambah'} divisi berhasil divalidasi. Data hanya simulasi dan belum disimpan.`);
+        showToast(`Divisi berhasil ${isEdit ? 'diperbarui' : 'ditambahkan'}. Perubahan hanya berlaku selama halaman ini terbuka dan belum disimpan ke server.`);
     });
     divisionDialog?.addEventListener('close', () => divisionDialogTrigger?.focus());
+
+    const divisionDeleteDialog = document.querySelector('[data-division-delete-dialog]');
+    const divisionDeleteName = divisionDeleteDialog?.querySelector('[data-division-delete-name]');
+    let divisionDeleteTrigger;
+
+    document.addEventListener('click', (event) => {
+        const deleteTrigger = event.target.closest('[data-division-delete]');
+        if (deleteTrigger && divisionDeleteDialog && divisionDeleteName) {
+            divisionDeleteTrigger = deleteTrigger;
+            divisionDeleteName.textContent = deleteTrigger.dataset.divisionName || '';
+            if (!divisionDeleteDialog.open) divisionDeleteDialog.showModal();
+            divisionDeleteDialog.querySelector('[data-division-delete-confirm]').focus();
+            return;
+        }
+
+        if (event.target.closest('[data-division-delete-close]') && divisionDeleteDialog?.open) {
+            divisionDeleteDialog.close();
+            return;
+        }
+
+        if (event.target.closest('[data-division-delete-confirm]') && divisionDeleteDialog?.open && divisionDeleteTrigger) {
+            const row = divisionDeleteTrigger.closest('tr');
+            row?.remove();
+            divisionDeleteDialog.close();
+            filterRows();
+            document.querySelectorAll('[data-filter-row]').forEach((remainingRow, index) => {
+                remainingRow.children[0].textContent = String(index + 1);
+            });
+            showToast('Divisi berhasil dihapus. Perubahan hanya berlaku selama halaman ini terbuka dan belum disimpan ke server.');
+        }
+    });
+    divisionDeleteDialog?.addEventListener('close', () => {
+        if (divisionDeleteTrigger?.isConnected) {
+            divisionDeleteTrigger.focus();
+        } else {
+            document.querySelector('[data-division-modal="create"]')?.focus();
+        }
+    });
 
     const approvalDialog = document.querySelector('[data-approval-dialog]');
     const approvalTitle = approvalDialog?.querySelector('[data-approval-title]');

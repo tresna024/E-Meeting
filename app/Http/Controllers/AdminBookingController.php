@@ -35,7 +35,7 @@ class AdminBookingController extends Controller
             })
             ->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")
             ->latest()
-            ->paginate(20)
+            ->paginate(5)
             ->withQueryString();
 
         return view('meeting-ui.admin.approval.index', [

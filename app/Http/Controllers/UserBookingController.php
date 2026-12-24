@@ -31,7 +31,7 @@ class UserBookingController extends Controller
                 });
             })
             ->latest()
-            ->paginate(15)
+            ->paginate(5)
             ->withQueryString();
 
         return view('meeting-ui.petugas.pemesanan.index', [
@@ -39,6 +39,10 @@ class UserBookingController extends Controller
             'menu' => 'bookings',
             'bookings' => $bookings,
             'filters' => $filters,
+            'bookingRooms' => Room::query()->where('is_active', true)->orderBy('name')->get(),
+            'bookingDefaults' => [],
+            'bookingSelectedRoom' => null,
+            'submissionToken' => (string) Str::uuid(),
         ]);
     }
 

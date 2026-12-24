@@ -23,21 +23,23 @@
         <div class="card-head"><h2>Jadwal Resmi</h2></div>
         <div class="table-wrap">
             <table class="data-table">
-                <thead><tr><th>Tanggal</th><th>Waktu</th><th>Agenda</th><th>Ruangan</th><th>Status</th></tr></thead>
+                <thead><tr><th>No.</th><th>Tanggal</th><th>Waktu</th><th>Agenda</th><th>Ruangan</th><th>Status</th></tr></thead>
                 <tbody>
                     @forelse ($schedules as $schedule)
                         <tr>
-                            <td>{{ $schedule->booking->meeting_date->translatedFormat('d F Y') }}</td>
-                            <td>{{ substr($schedule->booking->start_time, 0, 5) }}–{{ substr($schedule->booking->end_time, 0, 5) }}</td>
-                            <td>{{ $schedule->booking->meeting_name }}</td>
-                            <td>{{ $schedule->booking->room->name }}</td>
-                            <td><span class="status approved">Disetujui</span></td>
+                            <td data-label="No.">{{ $schedules->firstItem() + $loop->index }}</td>
+                            <td data-label="Tanggal">{{ $schedule->booking->meeting_date->translatedFormat('d F Y') }}</td>
+                            <td data-label="Waktu">{{ substr($schedule->booking->start_time, 0, 5) }}–{{ substr($schedule->booking->end_time, 0, 5) }}</td>
+                            <td data-label="Agenda">{{ $schedule->booking->meeting_name }}</td>
+                            <td data-label="Ruangan">{{ $schedule->booking->room->name }}</td>
+                            <td data-label="Status"><span class="status approved">Disetujui</span></td>
                         </tr>
                     @empty
-                        <tr><td colspan="5">Tidak ada jadwal resmi yang sesuai filter.</td></tr>
+                        <tr><td colspan="6">Tidak ada jadwal resmi yang sesuai filter.</td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
+        {{ $schedules->links('meeting-ui.partials.pagination') }}
     </div>
 @endsection

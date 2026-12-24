@@ -1,18 +1,18 @@
 @extends('meeting-ui.layouts.admin')
-@section('title', 'Dashboard Admin')
-@section('subtitle', 'Pantau pengajuan, ruangan, dan jadwal resmi.')
+@section('title', 'Ringkasan Operasional')
+@section('subtitle', 'Pantau pengajuan, ruang rapat, dan agenda resmi dalam satu tampilan.')
 @section('actions')
 @endsection
 @section('content')
     <div class="stats stats--three">
         <div class="stat"><div><span class="muted">Rapat Hari Ini</span><strong>{{ $todayMeetingCount }}</strong><small>Jadwal resmi</small></div><div class="stat-icon">▦</div></div>
-        <div class="stat"><div><span class="muted">Menunggu Approval</span><strong>{{ $bookingCounts['pending'] }}</strong><small>Perlu ditinjau</small></div><div class="stat-icon">◷</div></div>
+        <div class="stat"><div><span class="muted">Menunggu Persetujuan</span><strong>{{ $bookingCounts['pending'] }}</strong><small>Perlu ditinjau</small></div><div class="stat-icon">◷</div></div>
         <div class="stat"><div><span class="muted">Ruangan Aktif</span><strong>{{ $activeRoomCount }}</strong><small>{{ $roomCount }} ruangan terdaftar</small></div><div class="stat-icon">▣</div></div>
     </div>
 
     <section class="calendar-page" id="meetingCalendar" data-calendar-today="{{ today()->toDateString() }}" aria-labelledby="calendarHeading">
         <div class="calendar-page-heading">
-            <div><h2 id="calendarHeading">Kalender Jadwal Resmi</h2><p>Hanya pengajuan yang telah disetujui ditampilkan.</p></div>
+            <div><h2 id="calendarHeading">Kalender Rapat Resmi</h2><p>Menampilkan agenda yang telah disetujui.</p></div>
             <a class="btn" href="{{ route('meeting-ui.admin.schedules.index') }}">Kelola Jadwal</a>
         </div>
         <div class="calendar-shell">
@@ -34,7 +34,7 @@
                 <label><span class="sr-only">Filter status</span><select class="field" data-calendar-status><option value="">Semua status</option><option value="approved">Disetujui</option></select></label>
                 <label class="topbar-search calendar-search">
                     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-                    <input type="search" data-calendar-search placeholder="Cari agenda atau pemohon..." aria-label="Cari agenda atau pemohon">
+                    <input type="search" data-calendar-search placeholder="Cari agenda atau nama pemohon..." aria-label="Cari agenda atau pemohon">
                 </label>
             </div>
             <div class="calendar-grid-container" data-calendar-grid></div>
@@ -61,16 +61,17 @@
         <div class="card-head"><h2>Pengajuan Terbaru</h2><a class="text-link" href="{{ route('meeting-ui.admin.bookings.index') }}">Lihat semua →</a></div>
         <div class="table-wrap">
             <table class="data-table">
-                <thead><tr><th>Kode</th><th>Agenda</th><th>Pemohon</th><th>Tanggal</th><th>Status</th></tr></thead>
+                <thead><tr><th>No.</th><th>Kode</th><th>Agenda</th><th>Pemohon</th><th>Tanggal</th><th>Status</th></tr></thead>
                 <tbody>
                     @forelse ($recentBookings as $booking)
-                        <tr><td><a href="{{ route('meeting-ui.admin.bookings.show', $booking) }}">{{ $booking->booking_code }}</a></td><td>{{ $booking->meeting_name }}</td><td>{{ $booking->requester_name }}</td><td>{{ $booking->meeting_date->translatedFormat('d M Y') }}</td><td><span class="status {{ $booking->status }}">{{ ['pending' => 'Menunggu', 'approved' => 'Disetujui', 'rejected' => 'Ditolak'][$booking->status] }}</span></td></tr>
+                        <tr><td data-label="No.">{{ $recentBookings->firstItem() + $loop->index }}</td><td data-label="Kode"><a href="{{ route('meeting-ui.admin.bookings.show', $booking) }}">{{ $booking->booking_code }}</a></td><td data-label="Agenda">{{ $booking->meeting_name }}</td><td data-label="Pemohon">{{ $booking->requester_name }}</td><td data-label="Tanggal">{{ $booking->meeting_date->translatedFormat('d M Y') }}</td><td data-label="Status"><span class="status {{ $booking->status }}">{{ ['pending' => 'Menunggu', 'approved' => 'Disetujui', 'rejected' => 'Ditolak'][$booking->status] }}</span></td></tr>
                     @empty
-                        <tr><td colspan="5">Belum ada pengajuan pemesanan.</td></tr>
+                        <tr><td colspan="6">Belum ada pengajuan pemesanan.</td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
+        {{ $recentBookings->links('meeting-ui.partials.pagination') }}
     </div>
 
     @push('scripts')

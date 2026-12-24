@@ -14,6 +14,6 @@ class ExampleTest extends TestCase
     {
         $response = $this->get('/');
 
-        $response->assertRedirect(route('meeting-ui.user.login'));
+        $response->assertRedirect(route('meeting-ui.login'));
     }
 }

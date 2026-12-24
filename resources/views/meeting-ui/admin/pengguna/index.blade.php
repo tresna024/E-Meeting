@@ -26,7 +26,7 @@
             </label>
         </div>
         <div class="table-wrap">
-            <table class="data-table">
+            <table class="data-table" data-client-pagination>
                 <caption class="sr-only">Daftar pengguna demo beserta email, divisi, peran, dan tindakan</caption>
                 <thead>
                     <tr>

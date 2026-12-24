@@ -48,7 +48,7 @@
             </select>
         </div>
         <div class="table-wrap">
-            <table class="data-table">
+            <table class="data-table" data-client-pagination>
                 <caption class="sr-only">Rekapitulasi pemakaian ruang rapat berdasarkan agenda dan status</caption>
                 <thead>
                     <tr>

@@ -8,6 +8,7 @@ use App\Models\Schedule;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -58,8 +59,29 @@ class RoomController extends Controller
                 });
             })
             ->orderBy('name')
-            ->paginate(12)
+            ->paginate(5)
             ->withQueryString();
+
+        $roomSchedules = Booking::query()
+            ->whereIn('room_id', $rooms->getCollection()->pluck('id'))
+            ->where('status', Booking::STATUS_APPROVED)
+            ->whereHas('schedule')
+            ->where(function ($query): void {
+                $query->whereDate('meeting_date', '>', today())
+                    ->orWhere(function ($todayQuery): void {
+                        $todayQuery->whereDate('meeting_date', today())
+                            ->whereTime('start_time', '>=', now()->format('H:i:s'));
+                    });
+            })
+            ->orderBy('meeting_date')
+            ->orderBy('start_time')
+            ->get(['id', 'room_id', 'meeting_name', 'meeting_date', 'start_time', 'end_time'])
+            ->groupBy('room_id')
+            ->map(fn ($bookings) => $bookings->take(5)->map(fn (Booking $booking) => [
+                'agenda' => $booking->meeting_name,
+                'date' => $booking->meeting_date->translatedFormat('d M Y'),
+                'time' => substr($booking->start_time, 0, 5).'–'.substr($booking->end_time, 0, 5),
+            ])->values());
 
         $busyRoomIds = collect();
         if ($hasAvailabilitySearch) {
@@ -79,6 +101,15 @@ class RoomController extends Controller
             'filters' => $filters,
             'hasAvailabilitySearch' => $hasAvailabilitySearch,
             'busyRoomIds' => $busyRoomIds,
+            'bookingRooms' => Room::query()->where('is_active', true)->orderBy('name')->get(),
+            'bookingDefaults' => [
+                'meeting_date' => $filters['date'] ?? '',
+                'start_time' => $filters['start_time'] ?? '',
+                'end_time' => $filters['end_time'] ?? '',
+            ],
+            'bookingSelectedRoom' => null,
+            'submissionToken' => (string) Str::uuid(),
+            'roomSchedules' => $roomSchedules,
         ]);
     }
 
@@ -92,14 +123,16 @@ class RoomController extends Controller
         $date = $filters['date'] ?? today()->toDateString();
 
         $schedules = Schedule::query()
+            ->select('schedules.*')
+            ->join('bookings as schedule_bookings', 'schedule_bookings.id', '=', 'schedules.booking_id')
             ->with('booking.room')
-            ->whereHas('booking', fn ($query) => $query
-                ->where('room_id', $room->id)
-                ->where('status', Booking::STATUS_APPROVED)
-                ->whereDate('meeting_date', $date))
-            ->get()
-            ->sortBy(fn (Schedule $schedule) => $schedule->booking->start_time)
-            ->values();
+            ->where('schedule_bookings.room_id', $room->id)
+            ->where('schedule_bookings.status', Booking::STATUS_APPROVED)
+            ->whereDate('schedule_bookings.meeting_date', $date)
+            ->orderBy('schedule_bookings.start_time')
+            ->orderBy('schedules.id')
+            ->paginate(5)
+            ->withQueryString();
 
         return view('meeting-ui.petugas.jadwal.show', [
             'role' => 'user',
@@ -115,7 +148,7 @@ class RoomController extends Controller
         return view('meeting-ui.admin.ruangan.index', [
             'role' => 'admin',
             'menu' => 'rooms',
-            'rooms' => Room::query()->orderBy('name')->paginate(15),
+            'rooms' => Room::query()->orderBy('name')->paginate(5),
         ]);
     }
 
@@ -166,13 +199,20 @@ class RoomController extends Controller
 
     private function validatedRoom(Request $request): array
     {
-        return $request->validate([
+        $attributes = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'capacity' => ['required', 'integer', 'min:1'],
             'location' => ['nullable', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:5000'],
             'facilities' => ['nullable', 'string', 'max:2000'],
             'is_active' => ['required', Rule::in(['0', '1', 0, 1])],
+            'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
         ]);
+
+        if ($request->hasFile('image')) {
+            $attributes['image'] = $request->file('image')->store('rooms', 'public');
+        }
+
+        return $attributes;
     }
 }

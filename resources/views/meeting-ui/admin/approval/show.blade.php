@@ -5,7 +5,6 @@
     <a class="btn secondary" href="{{ route('meeting-ui.admin.bookings.index') }}">Kembali ke Pengajuan</a>
 @endsection
 @section('content')
-    @if (session('success'))<p class="notice success" role="status">{{ session('success') }}</p>@endif
     @if ($errors->any())<p class="notice error" role="alert">{{ $errors->first() }}</p>@endif
     <div class="card">
         <div class="card-head"><h2>{{ $booking->meeting_name }}</h2></div>

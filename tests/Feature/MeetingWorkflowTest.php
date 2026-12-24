@@ -8,6 +8,9 @@ use App\Models\Schedule;
 use App\Models\User;
 use App\Services\BookingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -15,35 +18,91 @@ class MeetingWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_login_checks_role_and_inactive_accounts_cannot_authenticate(): void
+    public function test_shared_login_authenticates_both_roles_and_rejects_inactive_accounts(): void
     {
         $user = User::factory()->create(['role' => 'user', 'username' => 'requester']);
         $admin = User::factory()->create(['role' => 'admin', 'username' => 'administrator']);
         $inactive = User::factory()->create(['role' => 'user', 'username' => 'inactive', 'is_active' => false]);
 
-        $this->post(route('meeting-ui.admin.login.store'), [
-            'username' => $user->username,
-            'password' => 'password',
-        ])->assertSessionHasErrors('username');
-        $this->assertGuest();
+        $this->get(route('meeting-ui.login'))
+            ->assertOk()
+            ->assertSee(route('meeting-ui.login.store'));
 
-        $this->post(route('meeting-ui.user.login.store'), [
-            'username' => $admin->username,
-            'password' => 'password',
-        ])->assertSessionHasErrors('username');
-        $this->assertGuest();
-
-        $this->post(route('meeting-ui.user.login.store'), [
+        $this->post(route('meeting-ui.login.store'), [
             'username' => $inactive->username,
             'password' => 'password',
         ])->assertSessionHasErrors('username');
         $this->assertGuest();
 
-        $this->post(route('meeting-ui.user.login.store'), [
+        $this->post(route('meeting-ui.login.store'), [
             'username' => $user->username,
             'password' => 'password',
         ])->assertRedirect(route('meeting-ui.user.dashboard'));
         $this->assertAuthenticatedAs($user);
+
+        $this->post(route('meeting-ui.logout'))
+            ->assertRedirect(route('meeting-ui.login'));
+        $this->assertGuest();
+
+        $this->post(route('meeting-ui.login.store'), [
+            'username' => $admin->username,
+            'password' => 'password',
+        ])->assertRedirect(route('meeting-ui.admin.dashboard'));
+        $this->assertAuthenticatedAs($admin);
+    }
+
+    public function test_user_can_register_and_is_signed_in_with_a_user_role(): void
+    {
+        $this->get(route('meeting-ui.user.register'))
+            ->assertOk()
+            ->assertSee('Buat ruang untuk kolaborasi.')
+            ->assertSee(route('meeting-ui.login'));
+
+        $this->post(route('meeting-ui.user.register.store'), [
+            'name' => 'Ayu Pratama',
+            'username' => 'ayu_pratama',
+            'email' => 'ayu@example.com',
+            'password' => 'secure-pass-123',
+            'password_confirmation' => 'secure-pass-123',
+            'role' => 'admin',
+        ])->assertRedirect(route('meeting-ui.user.dashboard'));
+
+        $user = User::query()->where('username', 'ayu_pratama')->firstOrFail();
+        $this->assertSame('user', $user->role);
+        $this->assertTrue($user->is_active);
+        $this->assertTrue(Hash::check('secure-pass-123', $user->password));
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_registration_rejects_duplicate_accounts_and_unconfirmed_passwords(): void
+    {
+        User::factory()->create([
+            'username' => 'existing-user',
+            'email' => 'existing@example.com',
+        ]);
+
+        $this->from(route('meeting-ui.user.register'))
+            ->post(route('meeting-ui.user.register.store'), [
+                'name' => 'Another User',
+                'username' => 'existing-user',
+                'email' => 'existing@example.com',
+                'password' => 'secure-pass-123',
+                'password_confirmation' => 'secure-pass-123',
+            ])
+            ->assertSessionHasErrors(['username', 'email']);
+
+        $this->from(route('meeting-ui.user.register'))
+            ->post(route('meeting-ui.user.register.store'), [
+                'name' => 'Another User',
+                'username' => 'another-user',
+                'email' => 'another@example.com',
+                'password' => 'secure-pass-123',
+                'password_confirmation' => 'different-pass-123',
+            ])
+            ->assertSessionHasErrors('password');
+
+        $this->assertDatabaseCount('users', 1);
+        $this->assertGuest();
     }
 
     public function test_roles_and_booking_ownership_are_enforced(): void
@@ -75,10 +134,15 @@ class MeetingWorkflowTest extends TestCase
 
         $this->actingAs($user)
             ->post(route('meeting-ui.user.bookings.store'), $payload)
-            ->assertRedirect();
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Pengajuan berhasil dikirim dan berstatus Menunggu.');
 
         $booking = Booking::query()->firstOrFail();
         $this->assertSame(Booking::STATUS_PENDING, $booking->status);
+        $this->get(route('meeting-ui.user.bookings.show', $booking))
+            ->assertOk()
+            ->assertSee('window.Swal.fire', false)
+            ->assertSee('Pengajuan berhasil dikirim dan berstatus Menunggu.');
 
         $this->post(route('meeting-ui.user.bookings.store'), $payload)
             ->assertRedirect(route('meeting-ui.user.bookings.show', $booking));
@@ -152,7 +216,12 @@ class MeetingWorkflowTest extends TestCase
         $this->assertDatabaseMissing('schedules', ['booking_id' => $conflicting->id]);
 
         $this->post(route('meeting-ui.admin.bookings.approve', $adjacent))
-            ->assertRedirect(route('meeting-ui.admin.bookings.show', $adjacent));
+            ->assertRedirect(route('meeting-ui.admin.bookings.show', $adjacent))
+            ->assertSessionHas('success', 'Pengajuan disetujui dan jadwal resmi berhasil dibuat.');
+        $this->get(route('meeting-ui.admin.bookings.show', $adjacent))
+            ->assertOk()
+            ->assertSee('window.Swal.fire', false)
+            ->assertSee('Pengajuan disetujui dan jadwal resmi berhasil dibuat.');
         $this->assertDatabaseHas('bookings', ['id' => $adjacent->id, 'status' => Booking::STATUS_APPROVED]);
         $this->assertDatabaseHas('schedules', ['booking_id' => $adjacent->id]);
         $this->assertSame(1, Schedule::query()->where('booking_id', $adjacent->id)->count());
@@ -208,7 +277,8 @@ class MeetingWorkflowTest extends TestCase
                 'end_time' => '12:00',
             ]))
             ->assertOk()
-            ->assertSee('Tersedia');
+            ->assertSee('Tersedia')
+            ->assertSee($approved->meeting_name);
 
         $this->get(route('meeting-ui.user.rooms.index', [
             'date' => $date,
@@ -240,16 +310,16 @@ class MeetingWorkflowTest extends TestCase
     {
         $user = User::factory()->create(['role' => 'user']);
         $this->actingAs($user)->post(route('meeting-ui.logout'))
-            ->assertRedirect(route('meeting-ui.user.login'));
+            ->assertRedirect(route('meeting-ui.login'));
 
         $this->assertGuest();
     }
 
-    public function test_admin_logout_redirects_to_admin_login(): void
+    public function test_admin_logout_redirects_to_shared_login(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $this->actingAs($admin)->post(route('meeting-ui.logout'))
-            ->assertRedirect(route('meeting-ui.admin.login'));
+            ->assertRedirect(route('meeting-ui.login'));
         $this->assertGuest();
     }
 
@@ -258,11 +328,11 @@ class MeetingWorkflowTest extends TestCase
         $this->get(route('meeting-ui.admin.login'))
             ->assertOk()
             ->assertSee('Username')
-            ->assertSee(route('meeting-ui.admin.login.store'));
+            ->assertSee(route('meeting-ui.login.store'));
 
         $this->get(route('meeting-ui.user.login'))
             ->assertOk()
-            ->assertSee(route('meeting-ui.user.login.store'));
+            ->assertSee(route('meeting-ui.login.store'));
     }
 
     public function test_admin_cannot_edit_a_schedule_into_an_overlapping_interval(): void
@@ -303,27 +373,77 @@ class MeetingWorkflowTest extends TestCase
         $this->actingAs($admin)
             ->get(route('meeting-ui.admin.dashboard'))
             ->assertOk()
-            ->assertSee('Dashboard Admin')
-            ->assertSee('Pengajuan Terbaru');
-        $this->get(route('meeting-ui.admin.rooms.index'))->assertOk()->assertSee($room->name);
-        $this->get(route('meeting-ui.admin.bookings.index'))->assertOk()->assertSee($booking->booking_code);
-        $this->get(route('meeting-ui.admin.schedules.index'))->assertOk();
+            ->assertSee('Ringkasan Operasional')
+            ->assertSee('Pengajuan Terbaru')
+            ->assertSee('No.');
+        $this->get(route('meeting-ui.admin.rooms.index'))
+            ->assertOk()
+            ->assertSee($room->name)
+            ->assertSee('No.')
+            ->assertSee('aria-current="page">1', false)
+            ->assertDontSee('Menampilkan')
+            ->assertDontSee('Halaman 1 dari 1');
+        $this->get(route('meeting-ui.admin.bookings.index'))->assertOk()->assertSee($booking->booking_code)->assertSee('No.');
+        $this->get(route('meeting-ui.admin.schedules.index'))->assertOk()->assertSee('No.');
 
         $this->actingAs($user)
             ->get(route('meeting-ui.user.dashboard'))
             ->assertOk()
+            ->assertSee('Rapat yang lebih terarah')
+            ->assertSee('Jelajahi Ruangan')
+            ->assertDontSee('id="uiSidebar"', false)
             ->assertSee($booking->meeting_name);
-        $this->get(route('meeting-ui.user.rooms.index'))->assertOk()->assertSee($room->name);
-        $this->get(route('meeting-ui.user.schedules.index'))->assertOk();
+        $this->get(route('meeting-ui.user.rooms.index'))->assertOk()->assertSee($room->name)->assertSee('No.');
+        $this->get(route('meeting-ui.user.schedules.index'))->assertOk()->assertSee('No.');
         $this->get(route('meeting-ui.user.bookings.create'))->assertOk()->assertSee('Kirim Pengajuan');
-        $this->get(route('meeting-ui.user.bookings.index'))->assertOk()->assertSee($booking->booking_code);
+        $this->get(route('meeting-ui.user.bookings.index'))->assertOk()->assertSee($booking->booking_code)->assertSee('No.');
         $this->get(route('meeting-ui.user.bookings.show', $booking))->assertOk()->assertSee($booking->booking_code);
+    }
+
+    public function test_schedule_tables_paginate_and_keep_row_numbers_continuous(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create(['role' => 'user']);
+        $room = $this->makeRoom();
+        $date = today()->addDays(2)->toDateString();
+        $lastBooking = null;
+
+        for ($index = 0; $index < 16; $index++) {
+            $lastBooking = $this->makeBooking($room, $user, $date, '09:00', '10:00', Booking::STATUS_APPROVED);
+            Schedule::query()->create(['booking_id' => $lastBooking->id]);
+        }
+
+        $this->actingAs($admin)
+            ->get(route('meeting-ui.admin.schedules.index', ['page' => 2]))
+            ->assertOk()
+            ->assertSee('data-label="No.">6', false)
+            ->assertSee('aria-current="page">2', false);
+
+        $this->actingAs($user)
+            ->get(route('meeting-ui.user.schedules.index', ['page' => 4]))
+            ->assertOk()
+            ->assertSee('data-label="No.">16', false)
+            ->assertSee($lastBooking->meeting_name);
+
+        $this->get(route('meeting-ui.user.rooms.show', [
+            'room' => $room,
+            'date' => $date,
+            'page' => 4,
+        ]))
+            ->assertOk()
+            ->assertSee('data-label="No.">16', false)
+            ->assertSee($lastBooking->meeting_name);
     }
 
     public function test_admin_can_create_update_and_deactivate_rooms(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $this->actingAs($admin);
+        Storage::fake('public');
+        $this->get(route('meeting-ui.admin.rooms.index'))
+            ->assertOk()
+            ->assertSee('enctype="multipart/form-data"', false)
+            ->assertSee('name="image"', false);
 
         $this->post(route('meeting-ui.admin.rooms.store'), [
             'name' => 'Ruang Baru',
@@ -332,9 +452,14 @@ class MeetingWorkflowTest extends TestCase
             'facilities' => 'Wi-Fi',
             'description' => 'Ruang rapat tambahan.',
             'is_active' => '1',
+            'image' => UploadedFile::fake()->image('ruang-meeting.jpg'),
         ])->assertRedirect(route('meeting-ui.admin.rooms.index'));
 
         $room = Room::query()->where('name', 'Ruang Baru')->firstOrFail();
+        $imagePath = $room->image;
+        $this->assertNotEmpty($imagePath);
+        Storage::disk('public')->assertExists($imagePath);
+
         $this->put(route('meeting-ui.admin.rooms.update', $room), [
             'name' => 'Ruang Baru Diperbarui',
             'capacity' => 20,
@@ -346,6 +471,7 @@ class MeetingWorkflowTest extends TestCase
 
         $this->patch(route('meeting-ui.admin.rooms.deactivate', $room))
             ->assertRedirect(route('meeting-ui.admin.rooms.index'));
+        $this->assertSame($imagePath, $room->fresh()->image);
         $this->assertDatabaseHas('rooms', ['id' => $room->id, 'name' => 'Ruang Baru Diperbarui', 'is_active' => false]);
     }
 

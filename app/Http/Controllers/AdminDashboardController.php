@@ -42,8 +42,8 @@ class AdminDashboardController extends Controller
             'recentBookings' => Booking::query()
                 ->with(['user', 'room'])
                 ->latest()
-                ->limit(6)
-                ->get(),
+                ->paginate(5)
+                ->withQueryString(),
             'calendarMeetings' => Schedule::query()
                 ->with('booking.room')
                 ->get()

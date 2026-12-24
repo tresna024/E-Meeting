@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@yield('title', 'Dashboard') • RuangRapat</title>
+    <title>@yield('title', 'Ringkasan') • RuangRapat</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap" rel="stylesheet">
@@ -24,6 +24,7 @@
             document.documentElement.dataset.theme = theme;
         })();
     </script>
+    <link rel="stylesheet" href="{{ asset('meeting-ui/vendor/sweetalert2.min.css') }}">
     <link rel="stylesheet" href="{{ asset('meeting-ui/style.css') }}">
 </head>
 <body>
@@ -31,10 +32,10 @@
         $dashboardRoute = $role === 'admin' ? 'meeting-ui.admin.dashboard' : 'meeting-ui.user.dashboard';
         $navigation = $role === 'admin'
             ? [
-                ['dashboard', 'Dashboard', 'meeting-ui.admin.dashboard', 'dashboard'],
-                ['rooms', 'Master Ruangan', 'meeting-ui.admin.rooms.index', 'ruangan'],
-                ['bookings', 'Approval Center', 'meeting-ui.admin.bookings.index', 'approval'],
-                ['schedules', 'Jadwal Rapat', 'meeting-ui.admin.schedules.index', 'jadwal'],
+                ['dashboard', 'Ringkasan', 'meeting-ui.admin.dashboard', 'dashboard'],
+                ['rooms', 'Kelola Ruangan', 'meeting-ui.admin.rooms.index', 'ruangan'],
+                ['bookings', 'Persetujuan', 'meeting-ui.admin.bookings.index', 'approval'],
+                ['schedules', 'Jadwal Resmi', 'meeting-ui.admin.schedules.index', 'jadwal'],
             ]
             : [
                 ['dashboard', 'Dashboard', 'meeting-ui.user.dashboard', 'dashboard'],
@@ -49,11 +50,11 @@
                 <span class="logo-mark" aria-hidden="true">R</span>
                 <span class="logo-copy">
                     <span>RuangRapat</span>
-                    <span class="logo-subtitle">Manajemen Ruang Rapat</span>
+                    <span class="logo-subtitle">MANAJEMEN RAPAT</span>
                 </span>
             </a>
 
-            <div class="nav-label">Menu utama</div>
+            <div class="nav-label">MENU KERJA</div>
             <nav aria-label="Menu {{ $role }}">
                 @foreach ($navigation as $nav)
                     <a class="nav-link {{ $menu === $nav[0] ? 'active' : '' }}"
@@ -137,11 +138,11 @@
                             <circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.8"/>
                             <path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
                         </svg>
-                        <input id="menuSearch" type="search" placeholder="Cari menu..." autocomplete="off" aria-label="Cari menu navigasi">
+                        <input id="menuSearch" type="search" placeholder="Cari halaman atau menu..." autocomplete="off" aria-label="Cari menu navigasi">
                     </label>
                 </div>
                 <div class="top-right">
-                    <span class="top-role">{{ $role === 'admin' ? 'Admin' : 'Pengguna' }}</span>
+                    <span class="top-role">{{ $role === 'admin' ? 'Administrator' : 'Pengguna' }}</span>
                     <button class="theme-toggle" id="themeToggle" type="button" aria-label="Aktifkan tema gelap" aria-pressed="false" title="Ganti tema">
                         <svg class="icon-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                             <path d="M20.2 15.4A8.4 8.4 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -160,16 +161,16 @@
             <main class="main main--{{ $role }} main--{{ $menu }}">
                 <div class="heading">
                     <div>
-                        <h1>@yield('title', 'Dashboard')</h1>
-                        <p>@yield('subtitle', 'Kelola jadwal dan pemesanan ruang rapat melalui satu dashboard.')</p>
+                        <h1>@yield('title', 'Ringkasan')</h1>
+                        <p>@yield('subtitle', 'Pantau operasional ruang rapat dalam satu tempat.')</p>
                     </div>
                     <div class="heading-side">
                         <nav class="page-breadcrumb" aria-label="Breadcrumb">
                             <a href="{{ route($dashboardRoute) }}">Beranda</a>
                             <span aria-hidden="true">/</span>
-                            <span>{{ $role === 'admin' ? 'Admin' : 'Pengguna' }}</span>
+                            <span>{{ $role === 'admin' ? 'Administrator' : 'Pengguna' }}</span>
                             <span aria-hidden="true">/</span>
-                            <span aria-current="page">@yield('title', 'Dashboard')</span>
+                            <span aria-current="page">@yield('title', 'Ringkasan')</span>
                         </nav>
                         @yield('actions')
                     </div>
@@ -180,6 +181,8 @@
     </div>
 
     <div class="toast" id="demoToast" role="status" aria-live="polite"></div>
+    <script src="{{ asset('meeting-ui/vendor/sweetalert2.min.js') }}"></script>
+    @include('meeting-ui.layouts.partials.success-toast')
     <script src="{{ asset('meeting-ui/app.js') }}"></script>
     @stack('scripts')
 </body>

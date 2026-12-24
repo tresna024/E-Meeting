@@ -27,7 +27,7 @@
             </label>
         </div>
         <div class="table-wrap">
-            <table class="data-table">
+            <table class="data-table" data-client-pagination>
                 <caption class="sr-only">Daftar divisi demo beserta keterangan dan jumlah pegawai</caption>
                 <thead>
                     <tr>
@@ -50,7 +50,7 @@
                                     <button class="room-action" type="button" data-division-modal="edit" data-division-name="{{ $division[0] }}" data-division-description="{{ $division[1] }}" aria-label="Edit {{ $division[0] }}" title="Edit">
                                         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="m14 6 4 4M4 20l4.3-.9L19 8.4a2.1 2.1 0 0 0-3-3L5.3 16.1 4 20Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                                     </button>
-                                    <button class="room-action is-danger" type="button" data-demo-action="hapus divisi" aria-label="Hapus {{ $division[0] }}" title="Hapus">
+                                    <button class="room-action is-danger" type="button" data-division-delete aria-label="Hapus {{ $division[0] }}" title="Hapus">
                                         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                                     </button>
                                 </div>
@@ -89,5 +89,23 @@
                 <button class="btn" type="submit" data-division-submit>Tambah (Demo)</button>
             </div>
         </form>
+    </dialog>
+    <dialog class="room-dialog" data-division-delete-dialog aria-labelledby="divisionDeleteTitle">
+        <div class="room-dialog-head">
+            <div>
+                <p class="room-dialog-eyebrow">Mode demo · perubahan tidak disimpan ke server</p>
+                <h2 id="divisionDeleteTitle">Hapus Divisi</h2>
+            </div>
+            <button class="room-dialog-close" type="button" data-division-delete-close aria-label="Tutup dialog">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
+        </div>
+        <div class="room-dialog-content">
+            <p>Apakah Anda yakin ingin menghapus <strong data-division-delete-name></strong>?</p>
+        </div>
+        <div class="room-dialog-actions">
+            <button class="btn secondary" type="button" data-division-delete-close>Batal</button>
+            <button class="btn danger" type="button" data-division-delete-confirm>Hapus (Demo)</button>
+        </div>
     </dialog>
 @endsection

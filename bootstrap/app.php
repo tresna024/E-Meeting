@@ -1,10 +1,10 @@
 <?php
 
+use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
-use App\Http\Middleware\EnsureUserHasRole;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -16,11 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => EnsureUserHasRole::class,
         ]);
-        $middleware->redirectGuestsTo(function (Request $request) {
-            return $request->is('meeting-ui/admin/*')
-                ? route('meeting-ui.admin.login')
-                : route('meeting-ui.user.login');
-        });
+        $middleware->redirectGuestsTo(fn (Request $request) => route('meeting-ui.login'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

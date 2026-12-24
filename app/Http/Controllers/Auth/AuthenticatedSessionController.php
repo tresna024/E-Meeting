@@ -10,49 +10,55 @@ use Illuminate\View\View;
 
 class AuthenticatedSessionController extends Controller
 {
+    public function createLogin(): View|RedirectResponse
+    {
+        return $this->create();
+    }
+
     public function createAdmin(): View|RedirectResponse
     {
-        return $this->create('admin');
+        return $this->create();
     }
 
     public function createUser(): View|RedirectResponse
     {
-        return $this->create('user');
+        return $this->create();
+    }
+
+    public function storeLogin(Request $request): RedirectResponse
+    {
+        return $this->store($request);
     }
 
     public function storeAdmin(Request $request): RedirectResponse
     {
-        return $this->store($request, 'admin', 'meeting-ui.admin.dashboard');
+        return $this->store($request);
     }
 
     public function storeUser(Request $request): RedirectResponse
     {
-        return $this->store($request, 'user', 'meeting-ui.user.dashboard');
+        return $this->store($request);
     }
 
     public function destroy(Request $request): RedirectResponse
     {
-        $loginRoute = $request->user()?->role === 'admin'
-            ? 'meeting-ui.admin.login'
-            : 'meeting-ui.user.login';
-
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route($loginRoute);
+        return redirect()->route('meeting-ui.login');
     }
 
-    private function create(string $role): View|RedirectResponse
+    private function create(): View|RedirectResponse
     {
         if (Auth::check()) {
             return $this->redirectForRole(Auth::user()->role);
         }
 
-        return view('meeting-ui.auth.login', compact('role'));
+        return view('meeting-ui.auth.login');
     }
 
-    private function store(Request $request, string $role, string $destination): RedirectResponse
+    private function store(Request $request): RedirectResponse
     {
         $credentials = $request->validate([
             'username' => ['required', 'string', 'max:50'],
@@ -62,7 +68,6 @@ class AuthenticatedSessionController extends Controller
         if (! Auth::attempt([
             'username' => $credentials['username'],
             'password' => $credentials['password'],
-            'role' => $role,
             'is_active' => true,
         ])) {
             return back()
@@ -72,7 +77,7 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->route($destination);
+        return $this->redirectForRole(Auth::user()->role);
     }
 
     private function redirectForRole(string $role): RedirectResponse
